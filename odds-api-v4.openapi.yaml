@@ -1,0 +1,1012 @@
+openapi: 3.1.0
+info:
+  title: The Odds API
+  version: "4.0.0"
+  description: |
+    Sports odds, scores and event data from major bookmakers.
+
+    Every response includes the `x-requests-remaining`, `x-requests-used` and
+    `x-requests-last` headers so clients can track usage-quota consumption.
+    Send `Accept-Encoding: gzip` to receive compressed responses.
+
+    Requests are rate limited; on HTTP 429, space requests out over several seconds.
+  contact:
+    email: team@the-odds-api.com
+  termsOfService: https://the-odds-api.com/terms-and-conditions.html
+
+servers:
+  - url: https://api.the-odds-api.com
+    description: Primary host
+  - url: https://ipv6-api.the-odds-api.com
+    description: IPv6 host
+
+security:
+  - ApiKeyQuery: []
+  - ApiKeyHeader: []
+
+tags:
+  - name: sports
+    description: In-season and out-of-season sports.
+  - name: current-events
+    description: Live and upcoming events, odds, scores and participants.
+  - name: historical-events
+    description: Historical snapshots of events and odds (paid plans only).
+
+paths:
+  /v4/sports:
+    get:
+      tags: [sports]
+      operationId: getSports
+      summary: List sports
+      description: |
+        Returns a list of in-season sport objects. The sport `key` can be used as the
+        `sport` parameter in other endpoints.
+
+        **Quota cost:** free.
+      parameters:
+        - name: all
+          in: query
+          required: false
+          description: If `true`, both in-season and out-of-season sports are returned.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: List of sports.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Sport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/sports/{sport}/odds:
+    get:
+      tags: [current-events]
+      operationId: getOdds
+      summary: Get odds
+      description: |
+        Returns a list of upcoming and live games with recent odds for a given sport,
+        region and market. Completed events are not returned. An event is in play when
+        `commence_time` is earlier than the current time.
+
+        **Quota cost:** `[number of markets] x [number of regions]`. Requests that return
+        no events are free.
+      parameters:
+        - $ref: "#/components/parameters/SportOrUpcoming"
+        - $ref: "#/components/parameters/Regions"
+        - $ref: "#/components/parameters/FeaturedMarkets"
+        - $ref: "#/components/parameters/DateFormat"
+        - $ref: "#/components/parameters/OddsFormat"
+        - $ref: "#/components/parameters/EventIds"
+        - $ref: "#/components/parameters/Bookmakers"
+        - $ref: "#/components/parameters/CommenceTimeFrom"
+        - $ref: "#/components/parameters/CommenceTimeTo"
+        - $ref: "#/components/parameters/IncludeLinks"
+        - $ref: "#/components/parameters/IncludeSids"
+        - $ref: "#/components/parameters/IncludeBetLimits"
+        - $ref: "#/components/parameters/IncludeRotationNumbers"
+      responses:
+        "200":
+          description: Events with bookmaker odds.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EventWithOdds"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/sports/{sport}/scores:
+    get:
+      tags: [current-events]
+      operationId: getScores
+      summary: Get scores
+      description: |
+        Returns upcoming, live and recently completed games for a sport. Live and
+        recently completed games contain scores, which update roughly every 30 seconds.
+        The game `id` matches the `id` in the odds endpoints.
+
+        **Quota cost:** 2 if `daysFrom` is set, otherwise 1.
+      parameters:
+        - $ref: "#/components/parameters/Sport"
+        - name: daysFrom
+          in: query
+          required: false
+          description: |
+            Number of days in the past from which to return completed games. If omitted,
+            only live and upcoming games are returned.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3
+        - $ref: "#/components/parameters/DateFormat"
+        - $ref: "#/components/parameters/EventIds"
+      responses:
+        "200":
+          description: Games with scores where available.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScoreEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/sports/{sport}/events:
+    get:
+      tags: [current-events]
+      operationId: getEvents
+      summary: List events
+      description: |
+        Returns in-play and pre-match events for a sport, without odds.
+
+        **Quota cost:** free.
+      parameters:
+        - $ref: "#/components/parameters/SportOrUpcoming"
+        - $ref: "#/components/parameters/DateFormat"
+        - $ref: "#/components/parameters/EventIds"
+        - $ref: "#/components/parameters/CommenceTimeFrom"
+        - $ref: "#/components/parameters/CommenceTimeTo"
+        - $ref: "#/components/parameters/IncludeRotationNumbers"
+      responses:
+        "200":
+          description: List of events.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Event"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/sports/{sport}/events/{eventId}/odds:
+    get:
+      tags: [current-events]
+      operationId: getEventOdds
+      summary: Get event odds
+      description: |
+        Returns odds for a single event. Accepts any available betting market key
+        (player props, alternate lines, period markets, etc.). Coverage of non-featured
+        markets is limited to selected bookmakers and sports.
+
+        **Quota cost:** `[number of unique markets returned] x [number of regions]`.
+        Empty responses are free.
+      parameters:
+        - $ref: "#/components/parameters/Sport"
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/Regions"
+        - $ref: "#/components/parameters/AnyMarkets"
+        - $ref: "#/components/parameters/DateFormat"
+        - $ref: "#/components/parameters/OddsFormat"
+        - $ref: "#/components/parameters/Bookmakers"
+        - $ref: "#/components/parameters/IncludeLinks"
+        - $ref: "#/components/parameters/IncludeSids"
+        - $ref: "#/components/parameters/IncludeBetLimits"
+        - $ref: "#/components/parameters/IncludeRotationNumbers"
+        - $ref: "#/components/parameters/IncludeMultipliers"
+      responses:
+        "200":
+          description: The event with bookmaker odds.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventWithOdds"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/sports/{sport}/events/{eventId}/markets:
+    get:
+      tags: [current-events]
+      operationId: getEventMarkets
+      summary: Get event markets
+      description: |
+        Returns recently seen market keys for each bookmaker for a single event. This is
+        not a comprehensive list of supported markets; more keys appear as the commence
+        time approaches.
+
+        **Quota cost:** 1.
+      parameters:
+        - $ref: "#/components/parameters/Sport"
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/Regions"
+        - $ref: "#/components/parameters/Bookmakers"
+        - $ref: "#/components/parameters/DateFormat"
+      responses:
+        "200":
+          description: Available market keys per bookmaker.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventMarkets"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/sports/{sport}/participants:
+    get:
+      tags: [current-events]
+      operationId: getParticipants
+      summary: List participants
+      description: |
+        Returns participants (teams or individuals) for a sport. Does not return players
+        on a team. Treat the list as a whitelist; it may include inactive participants.
+
+        **Quota cost:** 1.
+      parameters:
+        - $ref: "#/components/parameters/Sport"
+      responses:
+        "200":
+          description: List of participants.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Participant"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/historical/sports/{sport}/odds:
+    get:
+      tags: [historical-events]
+      operationId: getHistoricalOdds
+      summary: Get historical odds
+      description: |
+        Returns a snapshot of games with bookmaker odds at a given historical timestamp.
+        Data is available from 2020-06-06 at 10-minute intervals, and at 5-minute
+        intervals from September 2022. Paid plans only.
+
+        **Quota cost:** `10 x [number of markets] x [number of regions]`. Empty
+        responses are free.
+      parameters:
+        - $ref: "#/components/parameters/SportOrUpcoming"
+        - $ref: "#/components/parameters/HistoricalDate"
+        - $ref: "#/components/parameters/Regions"
+        - $ref: "#/components/parameters/FeaturedMarkets"
+        - $ref: "#/components/parameters/DateFormat"
+        - $ref: "#/components/parameters/OddsFormat"
+        - $ref: "#/components/parameters/EventIds"
+        - $ref: "#/components/parameters/Bookmakers"
+        - $ref: "#/components/parameters/CommenceTimeFrom"
+        - $ref: "#/components/parameters/CommenceTimeTo"
+        - $ref: "#/components/parameters/IncludeLinks"
+        - $ref: "#/components/parameters/IncludeSids"
+        - $ref: "#/components/parameters/IncludeBetLimits"
+        - $ref: "#/components/parameters/IncludeRotationNumbers"
+      responses:
+        "200":
+          description: Historical odds snapshot.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SnapshotMeta"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/EventWithOdds"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/historical/sports/{sport}/events:
+    get:
+      tags: [historical-events]
+      operationId: getHistoricalEvents
+      summary: List historical events
+      description: |
+        Returns events as they appeared in the API at the given timestamp (events that
+        had odds available then), without odds. Use it to find event IDs for the
+        historical event odds endpoint.
+
+        **Quota cost:** 1. Free if no events are found.
+      parameters:
+        - $ref: "#/components/parameters/SportOrUpcoming"
+        - $ref: "#/components/parameters/HistoricalDate"
+        - $ref: "#/components/parameters/DateFormat"
+        - $ref: "#/components/parameters/EventIds"
+        - $ref: "#/components/parameters/CommenceTimeFrom"
+        - $ref: "#/components/parameters/CommenceTimeTo"
+        - $ref: "#/components/parameters/IncludeRotationNumbers"
+      responses:
+        "200":
+          description: Historical events snapshot.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SnapshotMeta"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Event"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/historical/sports/{sport}/events/{eventId}/odds:
+    get:
+      tags: [historical-events]
+      operationId: getHistoricalEventOdds
+      summary: Get historical event odds
+      description: |
+        Returns odds for a single event as they appeared at a given timestamp. Accepts
+        any available market key. Historical data for additional markets (player props,
+        alternate lines, period markets) is available after 2023-05-03T05:30:00Z.
+        Paid plans only.
+
+        **Quota cost:** `10 x [number of unique markets returned] x [number of regions]`.
+        Empty responses are free.
+      parameters:
+        - $ref: "#/components/parameters/Sport"
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/HistoricalDate"
+        - $ref: "#/components/parameters/Regions"
+        - $ref: "#/components/parameters/AnyMarkets"
+        - $ref: "#/components/parameters/DateFormat"
+        - $ref: "#/components/parameters/OddsFormat"
+        - $ref: "#/components/parameters/Bookmakers"
+        - $ref: "#/components/parameters/IncludeLinks"
+        - $ref: "#/components/parameters/IncludeSids"
+        - $ref: "#/components/parameters/IncludeBetLimits"
+        - $ref: "#/components/parameters/IncludeRotationNumbers"
+        - $ref: "#/components/parameters/IncludeMultipliers"
+      responses:
+        "200":
+          description: Historical odds snapshot for one event.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SnapshotMeta"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/EventWithOdds"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v4/historical/sports/{sport}/events/{eventId}/markets:
+    get:
+      tags: [historical-events]
+      operationId: getHistoricalEventMarkets
+      summary: Get historical event markets
+      description: |
+        Returns market keys that were available for each bookmaker for a single event at
+        the snapshot time.
+
+        **Quota cost:** 1.
+      parameters:
+        - $ref: "#/components/parameters/Sport"
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/HistoricalDate"
+        - $ref: "#/components/parameters/Regions"
+        - $ref: "#/components/parameters/Bookmakers"
+        - $ref: "#/components/parameters/DateFormat"
+      responses:
+        "200":
+          description: Historical market keys snapshot.
+          headers:
+            x-requests-remaining:
+              $ref: "#/components/headers/RequestsRemaining"
+            x-requests-used:
+              $ref: "#/components/headers/RequestsUsed"
+            x-requests-last:
+              $ref: "#/components/headers/RequestsLast"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SnapshotMeta"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/EventMarkets"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+components:
+  securitySchemes:
+    ApiKeyQuery:
+      type: apiKey
+      in: query
+      name: apiKey
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: x-api-key
+
+  headers:
+    RequestsRemaining:
+      description: Usage credits remaining until the quota resets.
+      schema:
+        type: integer
+    RequestsUsed:
+      description: Usage credits used since the last quota reset.
+      schema:
+        type: integer
+    RequestsLast:
+      description: Usage cost of the last API call.
+      schema:
+        type: integer
+
+  parameters:
+    Sport:
+      name: sport
+      in: path
+      required: true
+      description: Sport key from the `/v4/sports` endpoint.
+      schema:
+        type: string
+      example: americanfootball_nfl
+    SportOrUpcoming:
+      name: sport
+      in: path
+      required: true
+      description: |
+        Sport key from the `/v4/sports` endpoint. `upcoming` is always valid and returns
+        live games plus the next 8 upcoming games across all sports.
+      schema:
+        type: string
+      example: americanfootball_nfl
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      description: Event ID, from the `id` field of the events (or historical events) endpoint.
+      schema:
+        type: string
+      example: a512a48a58c4329048174217b2cc7ce0
+    Regions:
+      name: regions
+      in: query
+      required: false
+      description: |
+        Comma-delimited bookmaker regions, e.g. `us`, `us2`, `uk`, `au`, `eu`. Required
+        unless `bookmakers` is given. Each region multiplies the quota cost.
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+          examples: [us, us2, uk, au, eu]
+      example: [us]
+    Bookmakers:
+      name: bookmakers
+      in: query
+      required: false
+      description: |
+        Comma-separated bookmaker keys (any region). Takes priority over `regions`.
+        Every group of 10 bookmakers counts as 1 region for quota purposes.
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+      example: [draftkings, fanduel]
+    FeaturedMarkets:
+      name: markets
+      in: query
+      required: false
+      description: |
+        Comma-delimited featured markets. Defaults to `h2h`, or `outrights` for sports
+        with outright markets. Lay odds (`h2h_lay`, `outrights_lay`) are included
+        automatically for exchanges. Each market multiplies the quota cost.
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+          enum: [h2h, spreads, totals, outrights]
+        default: [h2h]
+    AnyMarkets:
+      name: markets
+      in: query
+      required: false
+      description: |
+        Comma-delimited market keys. Any available market key is accepted, e.g.
+        `h2h`, `spreads`, `totals`, `player_pass_tds`, `player_points`, `h2h_q1`,
+        `alternate_spreads`.
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+      example: [player_points, h2h_q1]
+    DateFormat:
+      name: dateFormat
+      in: query
+      required: false
+      description: Format of timestamps in the response.
+      schema:
+        type: string
+        enum: [iso, unix]
+        default: iso
+    OddsFormat:
+      name: oddsFormat
+      in: query
+      required: false
+      description: |
+        Format of odds in the response. `american` may have small rounding discrepancies
+        for some bookmakers.
+      schema:
+        type: string
+        enum: [decimal, american]
+        default: decimal
+    EventIds:
+      name: eventIds
+      in: query
+      required: false
+      description: Comma-separated game IDs to filter the response by.
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+    CommenceTimeFrom:
+      name: commenceTimeFrom
+      in: query
+      required: false
+      description: |
+        Only return games commencing on or after this ISO 8601 time. No effect when
+        `sport` is `upcoming`.
+      schema:
+        type: string
+        format: date-time
+      example: "2023-09-09T00:00:00Z"
+    CommenceTimeTo:
+      name: commenceTimeTo
+      in: query
+      required: false
+      description: |
+        Only return games commencing on or before this ISO 8601 time. No effect when
+        `sport` is `upcoming`.
+      schema:
+        type: string
+        format: date-time
+      example: "2023-09-10T23:59:59Z"
+    IncludeLinks:
+      name: includeLinks
+      in: query
+      required: false
+      description: Include bookmaker links to events, markets and betslips if available.
+      schema:
+        type: boolean
+        default: false
+    IncludeSids:
+      name: includeSids
+      in: query
+      required: false
+      description: Include bookmaker source IDs for events, markets and outcomes if available.
+      schema:
+        type: boolean
+        default: false
+    IncludeBetLimits:
+      name: includeBetLimits
+      in: query
+      required: false
+      description: Include the bet limit of each betting option (mainly exchanges).
+      schema:
+        type: boolean
+        default: false
+    IncludeRotationNumbers:
+      name: includeRotationNumbers
+      in: query
+      required: false
+      description: Include home and away rotation numbers if available.
+      schema:
+        type: boolean
+        default: false
+    IncludeMultipliers:
+      name: includeMultipliers
+      in: query
+      required: false
+      description: Include multipliers on each outcome if available (US DFS sites).
+      schema:
+        type: boolean
+        default: false
+    HistoricalDate:
+      name: date
+      in: query
+      required: true
+      description: |
+        ISO 8601 timestamp of the snapshot. The closest snapshot equal to or earlier
+        than this time is returned.
+      schema:
+        type: string
+        format: date-time
+      example: "2021-10-18T12:00:00Z"
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid API key.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Event or resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnprocessableEntity:
+      description: Invalid parameter value.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyRequests:
+      description: Rate limit exceeded. Space requests out over several seconds.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Timestamp:
+      description: ISO 8601 string by default, or a Unix timestamp when `dateFormat=unix`.
+      oneOf:
+        - type: string
+          format: date-time
+        - type: integer
+
+    Error:
+      type: object
+      description: |
+        Error body. See https://the-odds-api.com/liveapi/guides/v4/api-error-codes.html
+        for the full list of error codes.
+      properties:
+        message:
+          type: string
+        error_code:
+          type: string
+      additionalProperties: true
+
+    Sport:
+      type: object
+      required: [key, group, title, description, active, has_outrights]
+      properties:
+        key:
+          type: string
+          description: Sport key used as the `sport` path parameter.
+          example: americanfootball_nfl
+        group:
+          type: string
+          example: American Football
+        title:
+          type: string
+          example: NFL
+        description:
+          type: string
+          example: US Football
+        active:
+          type: boolean
+          description: Whether the sport is in season.
+        has_outrights:
+          type: boolean
+          description: Whether the sport has outright (futures) markets.
+
+    Event:
+      type: object
+      required: [id, sport_key, commence_time]
+      properties:
+        id:
+          type: string
+          example: bda33adca828c09dc3cac3a856aef176
+        sport_key:
+          type: string
+          example: americanfootball_nfl
+        sport_title:
+          type: string
+          example: NFL
+        commence_time:
+          $ref: "#/components/schemas/Timestamp"
+        home_team:
+          type: [string, "null"]
+          example: Tampa Bay Buccaneers
+        away_team:
+          type: [string, "null"]
+          example: Dallas Cowboys
+      additionalProperties: true
+
+    EventWithOdds:
+      allOf:
+        - $ref: "#/components/schemas/Event"
+        - type: object
+          required: [bookmakers]
+          properties:
+            bookmakers:
+              type: array
+              items:
+                $ref: "#/components/schemas/Bookmaker"
+
+    Bookmaker:
+      type: object
+      required: [key, title, markets]
+      properties:
+        key:
+          type: string
+          example: draftkings
+        title:
+          type: string
+          example: DraftKings
+        last_update:
+          $ref: "#/components/schemas/Timestamp"
+          deprecated: true
+          description: Deprecated; use the market-level `last_update`.
+        markets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Market"
+      additionalProperties: true
+
+    Market:
+      type: object
+      required: [key, outcomes]
+      properties:
+        key:
+          type: string
+          description: Market key, e.g. `h2h`, `h2h_lay`, `spreads`, `totals`, `outrights`, `player_points`.
+          example: h2h
+        last_update:
+          $ref: "#/components/schemas/Timestamp"
+          description: |
+            Last time odds were seen for this market. Stops advancing when the market is
+            suspended or closed; the market is removed after about 15 minutes.
+        outcomes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Outcome"
+      additionalProperties: true
+
+    Outcome:
+      type: object
+      required: [name, price]
+      properties:
+        name:
+          type: string
+          description: Outcome name, e.g. a team name or `Over` / `Under`.
+          example: Dallas Cowboys
+        description:
+          type: string
+          description: Extra detail for some markets, e.g. the player name for player props.
+          example: David Blough
+        price:
+          type: number
+          description: Odds in the requested `oddsFormat` (decimal or American).
+          example: 240
+        point:
+          type: number
+          description: Handicap or total line, for spreads, totals and similar markets.
+          example: 6.5
+      additionalProperties: true
+
+    ScoreEvent:
+      allOf:
+        - $ref: "#/components/schemas/Event"
+        - type: object
+          required: [completed]
+          properties:
+            completed:
+              type: boolean
+            scores:
+              type: [array, "null"]
+              description: Null for games that have not started.
+              items:
+                $ref: "#/components/schemas/Score"
+            last_update:
+              oneOf:
+                - $ref: "#/components/schemas/Timestamp"
+                - type: "null"
+
+    Score:
+      type: object
+      required: [name, score]
+      properties:
+        name:
+          type: string
+          example: Sacramento Kings
+        score:
+          type: string
+          description: Score as a string.
+          example: "113"
+
+    EventMarkets:
+      allOf:
+        - $ref: "#/components/schemas/Event"
+        - type: object
+          required: [bookmakers]
+          properties:
+            bookmakers:
+              type: array
+              items:
+                $ref: "#/components/schemas/BookmakerMarketKeys"
+
+    BookmakerMarketKeys:
+      type: object
+      required: [key, title, markets]
+      properties:
+        key:
+          type: string
+          example: fanduel
+        title:
+          type: string
+          example: FanDuel
+        markets:
+          type: array
+          items:
+            type: object
+            required: [key]
+            properties:
+              key:
+                type: string
+                example: batter_hits
+              last_update:
+                $ref: "#/components/schemas/Timestamp"
+
+    Participant:
+      type: object
+      required: [id, full_name]
+      properties:
+        id:
+          type: string
+          example: par_01hqmkr1xsfxmrj5pdq0f23asx
+        full_name:
+          type: string
+          example: Arizona Cardinals
+
+    SnapshotMeta:
+      type: object
+      required: [timestamp]
+      properties:
+        timestamp:
+          $ref: "#/components/schemas/Timestamp"
+          description: Closest snapshot time equal to or earlier than the requested `date`.
+        previous_timestamp:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+          description: Preceding snapshot; pass as `date` to step back in time.
+        next_timestamp:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+          description: Next snapshot; pass as `date` to step forward in time.
